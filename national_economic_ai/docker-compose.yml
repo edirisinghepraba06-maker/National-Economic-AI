@@ -1,0 +1,21 @@
+# Runs the API together with PostgreSQL:   docker compose up --build
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: economy
+      POSTGRES_PASSWORD: economy
+      POSTGRES_DB: economy
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://economy:economy@db:5432/economy
+    depends_on:
+      - db
+volumes:
+  pgdata:

@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>National Economic AI - Government Decision Dashboard</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  :root {
+    --bg: #070b14; --panel: rgba(255,255,255,.035); --panel-2: rgba(255,255,255,.06);
+    --line: rgba(148,163,184,.16); --text: #e6ecf5; --muted: #8b9bb4; --dim: #5f6f89;
+    --plan: #34d399; --base: #fbbf24; --target: #818cf8; --hist: #e2e8f0; --bad: #f87171;
+    --radius: 18px; --shadow: 0 10px 30px -12px rgba(0,0,0,.6);
+    --sector-agriculture: #a3e635; --sector-industry: #60a5fa; --sector-tourism: #f472b6;
+    --sector-finance: #c084fc; --sector-energy: #fb923c; --sector-transport: #2dd4bf;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--text); background: var(--bg);
+    font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background-image:
+      radial-gradient(900px 480px at 8% -10%, rgba(52,211,153,.13), transparent 60%),
+      radial-gradient(800px 460px at 100% 0%, rgba(129,140,248,.14), transparent 60%);
+    background-attachment: fixed;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  h1, h2, h3, p { margin: 0; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 14px;
+    align-items: center; justify-content: space-between; padding: 14px 28px;
+    background: rgba(7,11,20,.72); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #34d399, #818cf8); box-shadow: 0 6px 20px -6px rgba(52,211,153,.6); }
+  .logo img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+  .brand h1 { font-size: 17px; letter-spacing: .2px; }
+  .brand p { font-size: 12px; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .role { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--panel); font-size: 12px; color: var(--muted); }
+  select, input[type=text] { font: inherit; color: var(--text); background: transparent; border: 0; outline: 0; }
+  select option { background: #0e1626; color: var(--text); }
+  .role select { padding: 6px 8px; border-radius: 999px; background: var(--panel-2); font-weight: 600; }
+  .btn { font: inherit; font-weight: 600; font-size: 13px; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+    color: var(--text); background: var(--panel); border: 1px solid var(--line); transition: .15s; }
+  .btn:hover:not(:disabled) { background: var(--panel-2); transform: translateY(-1px); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { color: #03120c; border: 0; background: linear-gradient(135deg, #34d399, #6ee7b7); box-shadow: 0 8px 22px -10px rgba(52,211,153,.9); }
+  .spin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border-radius: 50%;
+    border: 2px solid rgba(128,128,128,.35); border-top-color: currentColor; animation: sp .7s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  /* ---------- layout ---------- */
+  main { max-width: 1280px; margin: 0 auto; padding: 26px 28px 70px; }
+  section { margin-bottom: 30px; }
+  .sec-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin-bottom: 14px; }
+  .sec-head h2 { font-size: 20px; letter-spacing: .1px; }
+  .sec-head p { font-size: 13px; color: var(--muted); margin-top: 2px; max-width: 680px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } .topbar { padding: 12px 16px; } main { padding: 18px 16px 60px; } }
+
+  /* ---------- KPI row ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+  .kpi { padding: 16px 18px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .kpi::after { content: ""; position: absolute; right: -20px; bottom: -30px; width: 90px; height: 90px; border-radius: 50%; background: var(--accent, transparent); opacity: .14; filter: blur(8px); }
+  .kpi .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+  .kpi .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .pos { color: var(--plan); } .neg { color: var(--bad); } .warn { color: var(--base); }
+
+  /* ---------- toggles / chips ---------- */
+  .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+  .seg button { font: inherit; font-size: 12px; font-weight: 600; padding: 6px 13px; border-radius: 999px; border: 0; cursor: pointer; color: var(--muted); background: transparent; }
+  .seg button[aria-pressed=true] { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .check { font-size: 12px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .check input { accent-color: var(--plan); }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .legend i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .tab { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 999px; cursor: pointer; color: var(--muted);
+    background: var(--panel); border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 8px; transition: .15s; }
+  .tab:hover { color: var(--text); }
+  .tab[aria-pressed=true] { color: var(--text); background: var(--panel-2); border-color: var(--c, var(--plan)); box-shadow: 0 0 0 1px var(--c, var(--plan)) inset; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--muted)); display: inline-block; }
+
+  /* ---------- contribution bars ---------- */
+  .contrib h3, .side h3 { font-size: 14px; margin-bottom: 4px; }
+  .contrib .hint { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .bar-row { display: grid; grid-template-columns: 82px 1fr 56px; align-items: center; gap: 10px; margin: 9px 0; font-size: 13px; }
+  .bar-row .track { height: 9px; border-radius: 99px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .bar-row .fill { height: 100%; border-radius: 99px; background: var(--c); transition: width .5s; }
+  .bar-row .v { text-align: right; color: var(--muted); }
+
+  /* ---------- sector small multiples ---------- */
+  .multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .mini { cursor: pointer; padding: 14px 14px 8px; transition: .15s; border-top: 3px solid var(--c); }
+  .mini:hover { transform: translateY(-3px); background: var(--panel-2); }
+  .mini .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .mini .name { font-weight: 700; text-transform: capitalize; }
+  .mini .growth { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: rgba(255,255,255,.07); color: var(--muted); text-transform: capitalize; white-space: nowrap; }
+  .pill.green { background: rgba(52,211,153,.15); color: var(--plan); }
+  .pill.amber { background: rgba(251,191,36,.15); color: var(--base); }
+  .pill.red { background: rgba(248,113,113,.15); color: var(--bad); }
+
+  /* ---------- sector detail ---------- */
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 14px; }
+  .metric { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+  .metric b { display: block; font-size: 17px; }
+  .metric span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .narr { font-size: 13.5px; color: #c4d0e3; line-height: 1.65; }
+
+  /* ---------- ministry cards ---------- */
+  .ministries { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 16px; }
+  .min-card { padding: 0; overflow: hidden; border-top: 3px solid var(--c); }
+  .min-head { padding: 16px 18px 12px; display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+  .min-head h3 { font-size: 16px; } .min-head p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+  .rec { padding: 14px 18px; border-top: 1px solid var(--line); }
+  .rec-top { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+  .rec .title { font-weight: 650; } .rec .title small { color: var(--dim); font-weight: 700; margin-right: 6px; }
+  .rec .det { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+  .rec .btn { white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .chip { font-size: 11.5px; padding: 3px 9px; border-radius: 8px; background: rgba(255,255,255,.05); color: #b8c5db; border: 1px solid var(--line); }
+  .chip b { color: var(--text); }
+  .steps { display: flex; gap: 4px; margin-top: 12px; align-items: center; }
+  .steps i { flex: 1; height: 5px; border-radius: 9px; background: rgba(255,255,255,.08); }
+  .steps i.on { background: var(--plan); }
+  .steps-l { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dim); margin-top: 4px; }
+  .ok-box { padding: 14px 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .empty { text-align: center; padding: 56px 20px; }
+  .empty h2 { font-size: 22px; margin-bottom: 8px; } .empty p { color: var(--muted); margin-bottom: 18px; }
+
+  /* ---------- ask ---------- */
+  .ask { display: flex; gap: 10px; }
+  .ask input { flex: 1; padding: 12px 16px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+  .ask input:focus { border-color: var(--plan); }
+  .suggest { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+  .answer { white-space: pre-wrap; margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(0,0,0,.25); border: 1px solid var(--line); font-size: 13.5px; color: #cdd8ea; display: none; }
+  .answer small { display: block; margin-top: 10px; color: var(--dim); }
+
+  .toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; padding: 12px 18px; border-radius: 12px; font-size: 13px; background: #0e1626; border: 1px solid var(--line); box-shadow: var(--shadow); transform: translateY(20px); opacity: 0; transition: .25s; max-width: 420px; pointer-events: none; }
+  .toast.show { transform: none; opacity: 1; } .toast.err { border-color: var(--bad); }
+  .hidden { display: none !important; }
+  .note { font-size: 12px; color: var(--dim); margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">
+      <img src="/images/logo.png" alt="National Economic AI Logo">
+    </div>
+    <div><h1>National Economic AI</h1><p>Government Decision Dashboard</p></div>
+  </div>
+  <div class="controls">
+    <label class="role">Signed in as
+      <select id="token" title="Your role decides which workflow steps you may perform">
+        <option value="analyst-token">Analyst</option>
+        <option value="official-token">Official</option>
+        <option value="approver-token">Approver</option>
+      </select>
+    </label>
+    <button class="btn" id="btnLoad">Load data</button>
+    <button class="btn" id="btnAgents">Run agents</button>
+    <button class="btn primary" id="btnAll">Run full analysis</button>
+  </div>
+</header>
+
+<main>
+  <section id="empty" class="card empty hidden">
+    <h2>No analysis yet</h2>
+    <p>Load the economic data, let the six sector agents analyse it, and see how their plans change GDP.</p>
+    <button class="btn primary" id="btnAll2">Run full analysis</button>
+  </section>
+
+  <div id="content" class="hidden">
+    <section><div class="kpis" id="kpis"></div></section>
+
+    <!-- 1. National graph: normal path vs path with the agents' plans, on the same axes -->
+    <section>
+      <div class="sec-head">
+        <div>
+          <h2>National GDP: normal path vs. agents' plans</h2>
+          <p>Both futures share one graph. The amber line is where GDP heads if nothing new is decided; the green line is where it heads if the agents' recommended actions are carried out.</p>
+        </div>
+        <div class="tools">
+          <div class="seg" id="scopeSeg" title="Which recommendations count toward the green line">
+            <button data-scope="all" aria-pressed="true">All agent plans</button>
+            <button data-scope="approved" aria-pressed="false">Approved only</button>
+          </div>
+          <label class="check"><input type="checkbox" id="bands"> Uncertainty bands</label>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="legend">
+            <span><i style="border-color:var(--hist)"></i>History</span>
+            <span><i style="border-color:var(--base);border-top-style:dashed"></i>Normal path (no new decisions)</span>
+            <span><i style="border-color:var(--plan)"></i>With agents' plans</span>
+            <span><i style="border-color:var(--target);border-top-style:dotted"></i>Target growth path</span>
+          </div>
+          <div id="natChart" style="height:400px"></div>
+          <p class="note" id="scopeNote"></p>
+        </div>
+        <div class="card contrib">
+          <h3>Where the extra GDP comes from</h3>
+          <p class="hint" id="contribHint"></p>
+          <div id="contrib"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Sector analysis -->
+    <section id="sectorSection">
+      <div class="sec-head">
+        <div>
+          <h2>Sector analysis</h2>
+          <p>Pick a sector to see its own normal-vs-plan graph, how the agent reads it, and which forecast model won the back-test.</p>
+        </div>
+      </div>
+      <div class="tabs" id="tabs"></div>
+      <div id="sectorView"></div>
+    </section>
+
+    <!-- 3. Ministry suggestions -->
+    <section id="ministrySection">
+      <div class="sec-head">
+        <div>
+          <h2 id="minTitle">Suggestions for each ministry</h2>
+          <p>Every suggestion is only a recommendation. It moves forward only when a person with the right role advances it:
+             Recommended &rarr; Validated (official) &rarr; Approved (approver) &rarr; Implemented &rarr; Monitoring (official).</p>
+        </div>
+      </div>
+      <div class="ministries" id="ministries"></div>
+    </section>
+
+    <section class="card">
+      <div class="sec-head" style="margin-bottom:10px"><div><h2>Ask the AI</h2><p>Answers use the policy documents and the numbers above.</p></div></div>
+      <div class="ask"><input type="text" id="q" placeholder="e.g. How can irrigation help farmers?"><button class="btn primary" id="btnAsk">Ask</button></div>
+      <div class="suggest">
+        <button class="tab" data-q="How can irrigation help farmers?">How can irrigation help farmers?</button>
+        <button class="tab" data-q="What policies support post-harvest storage?">What policies support post-harvest storage?</button>
+      </div>
+      <div class="answer" id="answer"></div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================== helpers ============================== */
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n, d = 0) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const sectorColor = (s) => getComputedStyle(document.documentElement).getPropertyValue(`--sector-${s}`).trim();
+const COLORS = { hist: "#e2e8f0", base: "#fbbf24", plan: "#34d399", target: "#818cf8" };
+
+const STEPS = ["recommended", "validated", "approved", "implemented", "monitoring"];
+const NEXT = { // status -> [button label, role needed]  (the server enforces this too)
+  recommended: ["Validate", "official"], validated: ["Approve", "approver"],
+  approved: ["Implement", "official"], implemented: ["Start monitoring", "official"],
+};
+
+const state = { scenario: null, recs: [], scope: "all", sector: "all", bands: false };
+
+let toastTimer;
+function toast(msg, isErr = false) {
+  const t = $("toast"); t.textContent = msg; t.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = "toast"), 3800);
+}
+
+async function api(path, method = "GET", body = null) {
+  const res = await fetch(path, {
+    method, body: body ? JSON.stringify(body) : null,
+    headers: { "X-Token": $("token").value, "Content-Type": "application/json" },
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) { const err = new Error((data && data.detail) || `Request failed (${res.status})`); err.status = res.status; throw err; }
+  return data;
+}
+
+async function busy(button, label, fn) {
+  const original = button.innerHTML; button.disabled = true;
+  button.innerHTML = `<span class="spin"></span>${label}`;
+  try { return await fn(); } catch (e) { toast(e.message, true); } finally { button.innerHTML = original; button.disabled = false; }
+}
+
+/* ============================== charts ============================== */
+const BASE_LAYOUT = {
+  paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+  font: { color: "#9fb0ca", family: "Inter, system-ui, sans-serif", size: 12 },
+  hovermode: "x unified", showlegend: false,
+  hoverlabel: { bgcolor: "#0e1626", bordercolor: "rgba(148,163,184,.3)", font: { color: "#e6ecf5" } },
+};
+const AXIS = { gridcolor: "rgba(148,163,184,.10)", zeroline: false, linecolor: "rgba(148,163,184,.2)" };
+
+/* Traces of one "normal vs plan" graph (the nation or one sector). Order matters: Plotly's
+   fill:"tonexty" shades the area between a trace and the one just before it. */
+function traces(d, { bands = false, showTarget = false, compact = false } = {}) {
+  const lastY = d.history.years.at(-1), lastV = d.history.values.at(-1);
+  const joined = (p, key) => [[lastY, ...p.years], [lastV, ...p[key]]];   // start each forecast at the last real value
+  const out = [];
+  const band = (p, color) => {
+    const [x, hi] = joined(p, "upper"), [, lo] = joined(p, "lower");
+    out.push({ x, y: hi, mode: "lines", line: { width: 0 }, hoverinfo: "skip", showlegend: false });
+    out.push({ x, y: lo, mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: color, hoverinfo: "skip", showlegend: false });
+  };
+  if (bands) { band(d.baseline, "rgba(251,191,36,.10)"); band(d.plan, "rgba(52,211,153,.10)"); }
+
+  const tip = (name) => (compact ? { hoverinfo: "skip" } : { hovertemplate: `${name}: %{y:,.0f}<extra></extra>` });
+  out.push({ name: "History", x: d.history.years, y: d.history.values, mode: compact ? "lines" : "lines+markers",
+    line: { color: COLORS.hist, width: 2.4 }, marker: { size: 5 }, ...tip("History") });
+  const [bx, by] = joined(d.baseline, "mean"), [px, py] = joined(d.plan, "mean");
+  out.push({ name: "Normal path", x: bx, y: by, mode: "lines", line: { color: COLORS.base, width: 2.4, dash: "dash" }, ...tip("Normal path") });
+  out.push({ name: "With plans", x: px, y: py, mode: "lines", line: { color: COLORS.plan, width: 3.2 },
+    fill: "tonexty", fillcolor: "rgba(52,211,153,.18)", ...tip("With plans") });
+  if (showTarget && d.target_path) {
+    out.push({ name: "Target path", x: [lastY, ...d.target_path.years], y: [lastV, ...d.target_path.values], mode: "lines",
+      line: { color: COLORS.target, width: 2, dash: "dot" }, ...tip("Target path") });
+  }
+  return out;
+}
+
+function drawBig(el, d, opts) {
+  const lastY = d.history.years.at(-1), s = d.stats;
+  const endY = d.plan.years.at(-1), endV = d.plan.mean.at(-1);
+  const layout = {
+    ...BASE_LAYOUT, margin: { l: 62, r: 28, t: 14, b: 40 },
+    xaxis: { ...AXIS, dtick: 1, tickformat: "d" },
+    yaxis: { ...AXIS, tickformat: ",.0f", title: { text: "GDP (USD millions)", font: { size: 11 } } },
+    shapes: [{ type: "line", x0: lastY, x1: lastY, y0: 0, y1: 1, yref: "paper", line: { color: "rgba(148,163,184,.45)", width: 1, dash: "dot" } }],
+    annotations: [
+      { x: lastY, y: 1, yref: "paper", text: "forecast →", showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 11, color: "#7f8fa9" } },
+      ...(s.gain_final > 0 ? [{ x: endY, y: endV, xanchor: "right", yanchor: "bottom", ax: -6, ay: -16, showarrow: false,
+        text: `+${fmt(s.gain_final)} (+${s.gain_final_pct}%)`, font: { size: 12, color: COLORS.plan } }] : []),
+    ],
+  };
+  Plotly.react(el, traces(d, opts), layout, { displayModeBar: false, responsive: true });
+}
+
+function drawMini(el, d) {
+  const layout = { ...BASE_LAYOUT, hovermode: false, margin: { l: 4, r: 4, t: 6, b: 4 }, height: 110,
+    xaxis: { visible: false }, yaxis: { visible: false } };
+  Plotly.react(el, traces(d, { compact: true }), layout, { displayModeBar: false, staticPlot: true, responsive: true });
+}
+
+/* ============================== render: KPIs ============================== */
+function kpi(label, value, sub, accent, cls = "") {
+  return `<div class="kpi" style="--accent:${accent}"><div class="label">${label}</div><div class="value num ${cls}">${value}</div><div class="sub">${sub}</div></div>`;
+}
+
+function renderKpis() {
+  const n = state.scenario.national, s = n.stats, t = state.scenario.target_pct;
+  const closed = s.gap_closed_pct;
+  $("kpis").innerHTML =
+    kpi("Latest GDP", fmt(n.history.values.at(-1)), `year ${n.history.years.at(-1)}`, COLORS.hist) +
+    kpi("Normal growth outlook", `${s.baseline_growth_pct}%`, `a year to ${n.baseline.years.at(-1)}, target ${t}%`, COLORS.base, s.baseline_growth_pct >= t ? "pos" : "warn") +
+    kpi("Growth with plans", `${s.plan_growth_pct}%`, s.plan_growth_pct >= t ? "target reached" : `${fmt(s.gap_after_pct, 2)} pts short of target`, COLORS.plan, "pos") +
+    kpi("Gap to target closed", closed === null ? "On track" : `${fmt(closed)}%`, closed === null ? "no plan needed" : `${fmt(s.gap_before_pct, 2)} pts gap before plans`, COLORS.target) +
+    kpi("Extra GDP in " + n.plan.years.at(-1), `+${fmt(s.gain_final)}`, `+${s.gain_final_pct}% above the normal path`, COLORS.plan, "pos");
+}
+
+/* ============================== render: national ============================== */
+function renderNational() {
+  const n = state.scenario.national;
+  drawBig($("natChart"), n, { bands: state.bands, showTarget: true });
+  $("scopeNote").textContent = state.scope === "approved"
+    ? "Approved-only view: the green line includes just the actions people have approved. Advance recommendations below and watch it rise."
+    : "All-plans view: the green line assumes every recommended action is carried out. Effects phase in over time and are weighted by confidence.";
+
+  const sectors = state.scenario.sectors, max = Math.max(...Object.values(n.contribution), 1);
+  $("contribHint").textContent = `Extra GDP by ${n.plan.years.at(-1)} versus the normal path.`;
+  $("contrib").innerHTML = Object.keys(sectors).map((s) =>
+    `<div class="bar-row" style="--c:${sectorColor(s)}"><span>${cap(s)}</span>
+       <div class="track"><div class="fill" style="width:${(n.contribution[s] / max) * 100}%"></div></div>
+       <span class="v num">+${fmt(n.contribution[s])}</span></div>`).join("") +
+    `<p class="note">Sectors already growing faster than the target need no plan, so they add nothing here.</p>`;
+}
+
+/* ============================== render: sectors ============================== */
+function renderTabs() {
+  const names = Object.keys(state.scenario.sectors);
+  $("tabs").innerHTML = [["all", "All sectors"], ...names.map((s) => [s, cap(s)])].map(([key, label]) =>
+    `<button class="tab" data-sector="${key}" aria-pressed="${state.sector === key}" style="--c:${key === "all" ? "#34d399" : sectorColor(key)}">
+       ${key === "all" ? "" : '<span class="dot"></span>'}${label}</button>`).join("");
+}
+
+function renderSector() {
+  const view = $("sectorView"), sectors = state.scenario.sectors;
+  if (state.sector === "all") {
+    view.innerHTML = `<div class="multiples">${Object.entries(sectors).map(([s, d]) => {
+      const st = d.stats, up = st.plan_growth_pct - st.baseline_growth_pct;
+      return `<div class="card mini" data-pick="${s}" style="--c:${sectorColor(s)}" title="Click to analyse ${cap(s)}">
+        <div class="row"><span class="name">${s}</span>
+          ${d.analysis.on_track ? '<span class="pill green">On track</span>' : `<span class="pill amber">${d.actions.length} action${d.actions.length === 1 ? "" : "s"}</span>`}</div>
+        <p class="growth num">${st.baseline_growth_pct}% &rarr; <b style="color:var(--plan)">${st.plan_growth_pct}%</b> a year${up > 0.004 ? ` (+${up.toFixed(2)} pts)` : ""}</p>
+        <div data-mini="${s}"></div></div>`;
+    }).join("")}</div>`;
+    Object.entries(sectors).forEach(([s, d]) => drawMini(view.querySelector(`[data-mini="${s}"]`), d));
+    return;
+  }
+
+  const d = sectors[state.sector], a = d.analysis, st = d.stats;
+  const riskCls = a.risk === "low" ? "green" : a.risk === "medium" ? "amber" : "red";
+  const m = (label, value) => `<div class="metric"><b class="num">${value}</b><span>${label}</span></div>`;
+  view.innerHTML = `<div class="grid-2">
+    <div class="card" style="border-top:3px solid ${sectorColor(state.sector)}">
+      <div class="legend"><span><i style="border-color:var(--hist)"></i>History</span>
+        <span><i style="border-color:var(--base);border-top-style:dashed"></i>Normal path</span>
+        <span><i style="border-color:var(--plan)"></i>With plans</span></div>
+      <div id="secChart" style="height:360px"></div></div>
+    <div class="card side">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="font-size:17px">${cap(state.sector)} agent</h3>
+        <span class="pill ${riskCls}">${a.risk} forecast risk</span></div>
+      <div class="metrics">
+        ${m("Share of GDP", a.share_of_gdp_pct + "%")}
+        ${m("Recent growth", a.recent_growth_pct + "%")}
+        ${m("Normal outlook", st.baseline_growth_pct + "%")}
+        ${m("With plans", st.plan_growth_pct + "%")}
+        ${m("Trend", cap(a.trend))}
+        ${m("Forecast error", a.backtest_mape_pct === null ? "n/a" : a.backtest_mape_pct + "%")}
+      </div>
+      <p class="narr">${esc(a.narrative)}</p>
+      <p class="note">Forecast model chosen by back-test: ${esc(a.model_label)}. Volatility ${a.volatility_pp} pts.</p>
+    </div></div>`;
+  drawBig($("secChart"), d, { bands: state.bands });
+}
+
+/* ============================== render: ministries ============================== */
+function renderMinistries() {
+  const sectors = state.scenario.sectors;
+  const shown = state.sector === "all" ? Object.keys(sectors) : [state.sector];
+  $("minTitle").textContent = state.sector === "all" ? "Suggestions for each ministry" : `Suggestions for the ${sectors[state.sector].ministry}`;
+  const role = $("token").selectedOptions[0].textContent.toLowerCase();
+
+  $("ministries").innerHTML = shown.map((s) => {
+    const d = sectors[s], recs = state.recs.filter((r) => r.sector === s)
+      .sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99) || a.id - b.id);
+    const body = recs.length ? recs.map((r) => recHtml(r, role)).join("")
+      : `<div class="ok-box">${d.analysis.on_track
+          ? `On track: forecast growth of ${d.stats.baseline_growth_pct}% already beats the ${state.scenario.target_pct}% target. Suggested focus: protect this momentum and watch the ${esc(d.analysis.risk)} forecast risk.`
+          : "No saved recommendations yet. Press <b>Run agents</b> to generate them."}</div>`;
+    const potential = recs.reduce((t, r) => t + (r.expected_impact_pct || 0), 0);
+    return `<div class="card min-card" style="--c:${sectorColor(s)}">
+      <div class="min-head"><div><h3>${esc(d.ministry)}</h3>
+        <p>${cap(s)} sector &middot; ${recs.length ? `${recs.length} suggested action${recs.length === 1 ? "" : "s"}, up to +${potential.toFixed(1)} growth points at full effect` : "no action required"}</p></div>
+        <span class="pill ${d.analysis.on_track ? "green" : "amber"}">${d.analysis.on_track ? "On track" : `${fmt(d.analysis.gap_pct, 2)} pt gap`}</span></div>
+      ${body}</div>`;
+  }).join("");
+}
+
+function recHtml(r, role) {
+  const idx = STEPS.indexOf(r.status), next = NEXT[r.status];
+  const allowed = next && next[1] === role;
+  const cost = r.cost_index ? "●".repeat(r.cost_index) + "○".repeat(5 - r.cost_index) : "–";
+  const btn = next
+    ? `<button class="btn" data-advance="${r.id}" ${allowed ? "" : "disabled"} title="${allowed ? "" : `Needs the ${next[1]} role`}">${next[0]} &rarr;</button>`
+    : '<span class="pill green">Monitoring</span>';
+  return `<div class="rec"><div class="rec-top"><div>
+      <div class="title">${r.priority ? `<small>#${r.priority}</small>` : ""}${esc(r.title)}</div><div class="det">${esc(r.details)}</div></div>${btn}</div>
+    <div class="chips">
+      <span class="chip">Impact <b>+${r.expected_impact_pct} pts</b></span>
+      ${r.confidence != null ? `<span class="chip">Confidence <b>${Math.round(r.confidence * 100)}%</b></span>` : ""}
+      ${r.lag_years != null ? `<span class="chip">Starts working <b>year ${r.lag_years + 1}</b></span>` : ""}
+      <span class="chip">Cost <b style="letter-spacing:1px">${cost}</b></span></div>
+    <div class="steps">${STEPS.map((_, i) => `<i class="${i <= idx ? "on" : ""}"></i>`).join("")}</div>
+    <div class="steps-l"><span>Recommended</span><span>Validated</span><span>Approved</span><span>Implemented</span><span>Monitoring</span></div></div>`;
+}
+
+/* ============================== data flow ============================== */
+function renderAll() { renderKpis(); renderNational(); renderTabs(); renderSector(); renderMinistries(); }
+
+async function refresh() {
+  try {
+    const [scenario, recs] = await Promise.all([api(`/gdp/scenario?scope=${state.scope}`), api("/recommendations")]);
+    state.scenario = scenario; state.recs = recs;
+    $("empty").classList.add("hidden"); $("content").classList.remove("hidden");
+    renderAll();
+  } catch (e) {
+    if (e.status === 400) { $("content").classList.add("hidden"); $("empty").classList.remove("hidden"); }
+    else toast(e.message, true);
+  }
+}
+
+const loadData = () => api("/data/load", "POST").then((r) => toast(`${r.rows_loaded} rows loaded`));
+const runAgents = () => api("/agents/run", "POST").then((r) => toast(`${r.new_recommendations} recommendations created`));
+
+$("btnLoad").onclick = (e) => busy(e.currentTarget, "Loading", async () => { await loadData(); await refresh(); });
+$("btnAgents").onclick = (e) => busy(e.currentTarget, "Running", async () => { await runAgents(); await refresh(); });
+const runFull = (e) => busy(e.currentTarget, "Analysing", async () => { await loadData(); await runAgents(); await refresh(); toast("Analysis complete"); });
+$("btnAll").onclick = runFull; $("btnAll2").onclick = runFull;
+
+$("token").onchange = () => { if (state.scenario) renderMinistries(); };
+$("bands").onchange = (e) => { state.bands = e.target.checked; if (state.scenario) { renderNational(); renderSector(); } };
+
+$("scopeSeg").onclick = async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.scope = b.dataset.scope;
+  document.querySelectorAll("#scopeSeg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  await refresh();
+};
+
+function pickSector(s) { state.sector = s; renderTabs(); renderSector(); renderMinistries(); }
+$("tabs").onclick = (e) => { const b = e.target.closest("[data-sector]"); if (b) pickSector(b.dataset.sector); };
+$("sectorView").onclick = (e) => { const c = e.target.closest("[data-pick]"); if (c) { pickSector(c.dataset.pick); $("sectorSection").scrollIntoView(); } };
+
+$("ministries").onclick = (e) => {
+  const b = e.target.closest("[data-advance]"); if (!b) return;
+  busy(b, "Working", async () => {
+    await api(`/recommendations/${b.dataset.advance}/advance`, "POST", { note: "" });
+    await refresh(); toast("Recommendation moved forward");
+  });
+};
+
+async function ask(question) {
+  if (!question.trim()) return;
+  const box = $("answer"); box.style.display = "block"; box.textContent = "Thinking…";
+  try {
+    const r = await api("/ask", "POST", { question });
+    box.textContent = r.answer; const small = document.createElement("small");
+    small.textContent = "Sources: " + (r.sources.join(", ") || "none"); box.appendChild(small);
+  } catch (e) { box.style.display = "none"; toast(e.message, true); }
+}
+$("btnAsk").onclick = () => ask($("q").value);
+$("q").onkeydown = (e) => { if (e.key === "Enter") ask(e.target.value); };
+document.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { $("q").value = b.dataset.q; ask(b.dataset.q); }));
+
+refresh();
+</script>
+</body>
+</html>
